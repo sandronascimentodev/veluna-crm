@@ -17,7 +17,6 @@ import { Delivery, DeliveryStatus } from "@/types/crm";
 import {
   buildWhatsappUrl,
   DELIVERY_STATUS_META,
-  formatCurrency,
   formatTime,
 } from "@/lib/formatters";
 import { Modal } from "@/components/ui/Modal";
@@ -32,7 +31,6 @@ export default function EntregasPage() {
   // Modal editar entrega
   const [editing, setEditing] = useState<Delivery | null>(null);
   const [scheduledWindow, setScheduledWindow] = useState("");
-  const [deliveryFee, setDeliveryFee] = useState("0");
   const [discreetOk, setDiscreetOk] = useState(true);
   const [notes, setNotes] = useState("");
 
@@ -61,7 +59,6 @@ export default function EntregasPage() {
   function openEdit(d: Delivery) {
     setEditing(d);
     setScheduledWindow(d.scheduledWindow);
-    setDeliveryFee(String(d.deliveryFee));
     setDiscreetOk(d.discreetPackagingConfirmed);
     setNotes(d.notes);
   }
@@ -71,7 +68,6 @@ export default function EntregasPage() {
     if (!editing) return;
     updateDelivery(editing.id, {
       scheduledWindow: scheduledWindow.trim() || "19h - 21h",
-      deliveryFee: Math.max(0, Number(deliveryFee || 0)),
       discreetPackagingConfirmed: discreetOk,
       notes: notes.trim(),
     });
@@ -81,7 +77,7 @@ export default function EntregasPage() {
   return (
     <AppShell
       title="Entregas — Porto Velho"
-      subtitle="Roteiro de delivery discreto, horários, taxas e confirmação de entrega"
+      subtitle="Roteiro de delivery discreto via app parceiro, horários e confirmação de entrega"
     >
       {/* Resumo rápido */}
       <div className="mb-5 grid grid-cols-3 gap-3">
@@ -159,8 +155,7 @@ export default function EntregasPage() {
                         {delivery.orderNumber} • {delivery.customerName}
                       </span>
                       <p className="mt-0.5 text-xs text-[#5A665E]">
-                        Taxa de entrega:{" "}
-                        <strong>{formatCurrency(delivery.deliveryFee)}</strong>
+                        Bairro {delivery.neighborhood} • Delivery via app terceiro
                       </p>
                     </div>
                     <span
@@ -291,20 +286,6 @@ export default function EntregasPage() {
               value={scheduledWindow}
               onChange={(e) => setScheduledWindow(e.target.value)}
               placeholder="Ex: 19h - 20h30"
-              className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm outline-none focus:border-[#1C3A2F]"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[#1C3A2F]">
-              Taxa de entrega (R$)
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              value={deliveryFee}
-              onChange={(e) => setDeliveryFee(e.target.value)}
               className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm outline-none focus:border-[#1C3A2F]"
             />
           </div>

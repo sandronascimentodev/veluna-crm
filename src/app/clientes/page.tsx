@@ -37,7 +37,7 @@ function emptyAddress(): CustomerAddress {
     complement: "",
     neighborhood: "Olaria",
     referencePoint: "",
-    deliveryFeeDefault: 10,
+    deliveryFeeDefault: 0,
     isPrimary: true,
   };
 }
@@ -145,11 +145,10 @@ export default function ClientesPage() {
         }
         if (i !== idx) return addr;
         if (field === "neighborhood" && typeof value === "string") {
-          const found = PORTO_VELHO_NEIGHBORHOODS.find((n) => n.name === value);
           return {
             ...addr,
             neighborhood: value,
-            deliveryFeeDefault: found ? found.defaultFee : addr.deliveryFeeDefault,
+            deliveryFeeDefault: 0,
           };
         }
         return { ...addr, [field]: value };
@@ -604,7 +603,7 @@ export default function ClientesPage() {
                   >
                     {PORTO_VELHO_NEIGHBORHOODS.map((n) => (
                       <option key={n.name} value={n.name}>
-                        {n.name} (taxa sug. {formatCurrency(n.defaultFee)})
+                        {n.name}
                       </option>
                     ))}
                   </select>

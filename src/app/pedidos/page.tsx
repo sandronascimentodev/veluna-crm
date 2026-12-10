@@ -89,7 +89,6 @@ export default function PedidosPage() {
     undefined
   );
   const [discountAmount, setDiscountAmount] = useState("0");
-  const [deliveryFee, setDeliveryFee] = useState("12");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pix");
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("pago");
   const [scheduledWindow, setScheduledWindow] = useState("19h - 21h");
@@ -125,9 +124,8 @@ export default function PedidosPage() {
 
   const draftTotal = useMemo(() => {
     const disc = Math.min(Math.max(0, Number(discountAmount || 0)), draftSubtotal);
-    const fee = Math.max(0, Number(deliveryFee || 0));
-    return Math.max(0, draftSubtotal - disc + fee);
-  }, [draftSubtotal, discountAmount, deliveryFee]);
+    return Math.max(0, draftSubtotal - disc);
+  }, [draftSubtotal, discountAmount]);
 
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -153,7 +151,6 @@ export default function PedidosPage() {
 
     setCustomerId(firstCustomer?.id || "");
     setAddressId(firstAddr?.id || "");
-    setDeliveryFee(String(firstAddr?.deliveryFeeDefault ?? 12));
     setDraftItems(
       firstProd
         ? [
@@ -183,17 +180,10 @@ export default function PedidosPage() {
     const addr =
       cust?.addresses.find((a) => a.isPrimary) || cust?.addresses[0];
     setAddressId(addr?.id || "");
-    if (addr) {
-      setDeliveryFee(String(addr.deliveryFeeDefault));
-    }
   }
 
   function handleAddressChange(newAddrId: string) {
     setAddressId(newAddrId);
-    const addr = selectedCustomer?.addresses.find((a) => a.id === newAddrId);
-    if (addr) {
-      setDeliveryFee(String(addr.deliveryFeeDefault));
-    }
   }
 
   function handleApplyCoupon() {
@@ -258,7 +248,7 @@ export default function PedidosPage() {
       })),
       discountAmount: Number(discountAmount || 0),
       couponCode: appliedCouponCode,
-      deliveryFee: Number(deliveryFee || 0),
+      deliveryFee: 0,
       paymentMethod,
       paymentStatus,
       scheduledWindow,
@@ -620,8 +610,8 @@ export default function PedidosPage() {
             )}
           </div>
 
-          {/* Cupom, Desconto e Taxa */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {/* Cupom e Desconto */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#1C3A2F]">
                 Cupom de desconto
@@ -660,20 +650,6 @@ export default function PedidosPage() {
                 min="0"
                 value={discountAmount}
                 onChange={(e) => setDiscountAmount(e.target.value)}
-                className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm outline-none focus:border-[#1C3A2F]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#1C3A2F]">
-                Taxa de entrega (R$)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={deliveryFee}
-                onChange={(e) => setDeliveryFee(e.target.value)}
                 className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm outline-none focus:border-[#1C3A2F]"
               />
             </div>
@@ -743,10 +719,7 @@ export default function PedidosPage() {
           <div className="flex flex-col justify-between gap-3 rounded-2xl bg-[#1C3A2F] p-4 text-[#F7F4EE] sm:flex-row sm:items-center">
             <div className="space-y-0.5 text-xs text-[#E6DFD1]">
               <p>Subtotal: {formatCurrency(draftSubtotal)}</p>
-              <p>
-                Desconto: -{formatCurrency(Number(discountAmount || 0))} • Entrega: +
-                {formatCurrency(Number(deliveryFee || 0))}
-              </p>
+              <p>Desconto: -{formatCurrency(Number(discountAmount || 0))}</p>
             </div>
             <div className="text-left sm:text-right">
               <span className="block text-[11px] text-[#D1B37A] uppercase">
@@ -873,7 +846,9 @@ export default function PedidosPage() {
                     {formatCurrency(selectedOrder.discountAmount)}
                   </p>
                 ) : null}
-                <p>Entrega: {formatCurrency(selectedOrder.deliveryFee)}</p>
+                {selectedOrder.deliveryFee > 0 ? (
+                  <p>Entrega: {formatCurrency(selectedOrder.deliveryFee)}</p>
+                ) : null}
                 <p className="text-base font-bold text-[#1C3A2F]">
                   Total: {formatCurrency(selectedOrder.total)}
                 </p>

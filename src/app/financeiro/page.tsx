@@ -203,7 +203,7 @@ export default function FinanceiroPage() {
                 {formatCurrency(summary.totalRevenue)}
               </p>
               <p className="mt-1 text-xs text-[#5A665E]">
-                {summary.ordersCount} pedidos • Taxas: {formatCurrency(summary.totalDeliveryFees)}
+                {summary.ordersCount} pedido(s) válido(s) no período
               </p>
             </div>
 
