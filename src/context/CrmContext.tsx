@@ -45,6 +45,7 @@ import {
 import {
   addExpenseSupabase,
   adjustStockSupabase,
+  anonymizeCustomerSupabase,
   closeDaySupabase,
   createOrderSupabase,
   fetchAllCrmData,
@@ -116,6 +117,7 @@ interface CrmContextValue {
     data: Omit<Customer, "id" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy">,
     existingId?: string
   ) => void;
+  anonymizeCustomer: (customerId: string) => { ok: boolean; error?: string };
 
   // Products & Stock
   saveProduct: (
@@ -442,11 +444,26 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       >,
       existingId?: string
     ) => {
+      const now = new Date().toISOString();
+      const existing = existingId
+        ? data.customers.find((c) => c.id === existingId)
+        : undefined;
+      const consentChanged = existing
+        ? existing.marketingConsent !== payload.marketingConsent
+        : payload.marketingConsent;
+      const nextConsentAt = consentChanged
+        ? now
+        : existing?.marketingConsentAt;
+      const enrichedPayload = {
+        ...payload,
+        marketingConsentAt: nextConsentAt,
+      };
+
       if (!isDemoMode && user) {
         const supabase = createSupabaseBrowserClient();
         if (supabase) {
           void runSupabaseMutation(
-            () => saveCustomerSupabase(supabase, user, payload, existingId),
+            () => saveCustomerSupabase(supabase, user, enrichedPayload, existingId),
             existingId ? "Cliente atualizado" : "Cliente cadastrado",
             payload.displayName
           );
@@ -454,13 +471,12 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const now = new Date().toISOString();
       const actor = user?.id || "system";
 
       if (existingId) {
         const nextCustomers = data.customers.map((c) =>
           c.id === existingId
-            ? { ...c, ...payload, updatedBy: actor, updatedAt: now }
+            ? { ...c, ...enrichedPayload, updatedBy: actor, updatedAt: now }
             : c
         );
         persistState({ ...data, customers: nextCustomers });
@@ -471,7 +487,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         );
       } else {
         const created: Customer = {
-          ...payload,
+          ...enrichedPayload,
           id: makeId("cust"),
           createdBy: actor,
           updatedBy: actor,
@@ -487,6 +503,96 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [data, isDemoMode, persistState, user, notify, runSupabaseMutation]
+  );
+
+  const anonymizeCustomer = useCallback(
+    (customerId: string): { ok: boolean; error?: string } => {
+      if (!isAdmin) {
+        return {
+          ok: false,
+          error: "Apenas administradores podem anonimizar dados (LGPD).",
+        };
+      }
+      const target = data.customers.find((c) => c.id === customerId);
+      if (!target) return { ok: false, error: "Cliente não encontrado." };
+
+      if (!isDemoMode && user) {
+        const supabase = createSupabaseBrowserClient();
+        if (supabase) {
+          void runSupabaseMutation(
+            () => anonymizeCustomerSupabase(supabase, customerId),
+            "Dados anonimizados (LGPD)",
+            "Dados pessoais removidos; histórico financeiro preservado."
+          );
+          return { ok: true };
+        }
+      }
+
+      const now = new Date().toISOString();
+      const actor = user?.id || "system";
+      const nextCustomers = data.customers.map((c) =>
+        c.id === customerId
+          ? {
+              ...c,
+              displayName: "Cliente anonimizado (LGPD)",
+              whatsapp: "",
+              addresses: [],
+              marketingConsent: false,
+              marketingConsentAt: now,
+              operationalNotes: "",
+              anonymizedAt: now,
+              updatedBy: actor,
+              updatedAt: now,
+            }
+          : c
+      );
+      const affectedOrderIds = new Set(
+        data.orders.filter((o) => o.customerId === customerId).map((o) => o.id)
+      );
+      const nextOrders = data.orders.map((o) =>
+        o.customerId === customerId
+          ? {
+              ...o,
+              customerName: "Cliente anonimizado (LGPD)",
+              customerWhatsapp: "",
+              address: {
+                label: "Anonimizado",
+                street: "Removido (LGPD)",
+                number: "",
+                complement: "",
+                neighborhood: o.address.neighborhood,
+                referencePoint: "",
+              },
+              notes: "",
+            }
+          : o
+      );
+      const nextDeliveries = data.deliveries.map((d) =>
+        affectedOrderIds.has(d.orderId)
+          ? {
+              ...d,
+              customerName: "Cliente anonimizado (LGPD)",
+              customerWhatsapp: "",
+              addressLine: "Endereço removido (LGPD)",
+              referencePoint: "",
+              notes: "",
+            }
+          : d
+      );
+      persistState({
+        ...data,
+        customers: nextCustomers,
+        orders: nextOrders,
+        deliveries: nextDeliveries,
+      });
+      notify(
+        "success",
+        "Dados anonimizados (LGPD)",
+        "Dados pessoais removidos; histórico financeiro preservado."
+      );
+      return { ok: true };
+    },
+    [data, isAdmin, isDemoMode, persistState, user, notify, runSupabaseMutation]
   );
 
   // -------------------- PRODUTOS & ESTOQUE --------------------
@@ -1425,6 +1531,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
       saveCustomer,
+      anonymizeCustomer,
       saveProduct,
       toggleProductActive,
       adjustStock,
@@ -1452,6 +1559,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
       saveCustomer,
+      anonymizeCustomer,
       saveProduct,
       toggleProductActive,
       adjustStock,

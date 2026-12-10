@@ -61,6 +61,7 @@ export default function MarketingPage() {
     let excludedNoConsent = 0;
 
     for (const c of customers) {
+      if (c.anonymizedAt) continue;
       const custOrders = orders
         .filter((o) => o.customerId === c.id && o.status !== "cancelado")
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));

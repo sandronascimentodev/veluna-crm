@@ -26,6 +26,8 @@ export interface Customer {
   whatsapp: string;
   addresses: CustomerAddress[];
   marketingConsent: boolean;
+  marketingConsentAt?: string;
+  anonymizedAt?: string;
   operationalNotes: string;
   createdBy: string;
   updatedBy: string;

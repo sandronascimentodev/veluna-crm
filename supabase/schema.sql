@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS public.customers (
   display_name TEXT NOT NULL,
   whatsapp TEXT NOT NULL,
   marketing_consent BOOLEAN NOT NULL DEFAULT FALSE,
+  marketing_consent_at TIMESTAMPTZ,
+  anonymized_at TIMESTAMPTZ,
   operational_notes TEXT DEFAULT '',
   created_by UUID REFERENCES public.profiles(id),
   updated_by UUID REFERENCES public.profiles(id),

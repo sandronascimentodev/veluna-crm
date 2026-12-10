@@ -85,6 +85,8 @@ export async function fetchAllCrmData(
     displayName: c.display_name,
     whatsapp: c.whatsapp,
     marketingConsent: Boolean(c.marketing_consent),
+    marketingConsentAt: c.marketing_consent_at || undefined,
+    anonymizedAt: c.anonymized_at || undefined,
     operationalNotes: c.operational_notes || "",
     createdBy: c.created_by || "",
     updatedBy: c.updated_by || "",
@@ -270,6 +272,7 @@ export async function saveCustomerSupabase(
   payload: Omit<Customer, "id" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy">,
   existingId?: string
 ) {
+  const now = new Date().toISOString();
   let customerId = existingId;
   if (existingId) {
     const { error } = await supabase
@@ -278,9 +281,10 @@ export async function saveCustomerSupabase(
         display_name: payload.displayName,
         whatsapp: payload.whatsapp,
         marketing_consent: payload.marketingConsent,
+        marketing_consent_at: payload.marketingConsentAt || now,
         operational_notes: payload.operationalNotes,
         updated_by: user.id,
-        updated_at: new Date().toISOString(),
+        updated_at: now,
       })
       .eq("id", existingId);
     if (error) throw new Error(error.message);
@@ -294,6 +298,7 @@ export async function saveCustomerSupabase(
         display_name: payload.displayName,
         whatsapp: payload.whatsapp,
         marketing_consent: payload.marketingConsent,
+        marketing_consent_at: payload.marketingConsent ? now : null,
         operational_notes: payload.operationalNotes,
         created_by: user.id,
         updated_by: user.id,
@@ -319,6 +324,16 @@ export async function saveCustomerSupabase(
     const { error } = await supabase.from("customer_addresses").insert(rows);
     if (error) throw new Error(error.message);
   }
+}
+
+export async function anonymizeCustomerSupabase(
+  supabase: SupabaseClient,
+  customerId: string
+) {
+  const { error } = await supabase.rpc("anonymize_customer_lgpd", {
+    p_customer_id: customerId,
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function saveProductSupabase(

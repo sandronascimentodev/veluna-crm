@@ -10,6 +10,8 @@ import {
   History,
   Edit3,
   Trash2,
+  Download,
+  UserX,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { useCrm } from "@/context/CrmContext";
@@ -18,6 +20,7 @@ import {
   buildWhatsappUrl,
   formatCurrency,
   formatDate,
+  formatDateTime,
   formatWhatsappDisplay,
   ORDER_STATUS_META,
   PORTO_VELHO_NEIGHBORHOODS,
@@ -40,7 +43,7 @@ function emptyAddress(): CustomerAddress {
 }
 
 export default function ClientesPage() {
-  const { customers, orders, saveCustomer } = useCrm();
+  const { customers, orders, isAdmin, saveCustomer, anonymizeCustomer } = useCrm();
 
   const [search, setSearch] = useState("");
   const [neighborhoodFilter, setNeighborhoodFilter] = useState("todos");
@@ -49,6 +52,7 @@ export default function ClientesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [historyCustomer, setHistoryCustomer] = useState<Customer | null>(null);
+  const [confirmAnonymize, setConfirmAnonymize] = useState<Customer | null>(null);
 
   // Form state
   const [displayName, setDisplayName] = useState("");
@@ -192,6 +196,50 @@ export default function ClientesPage() {
     return orders.filter((o) => o.customerId === historyCustomer.id);
   }, [historyCustomer, orders]);
 
+  function exportCustomerDataLgpd(customer: Customer) {
+    const custOrders = orders.filter((o) => o.customerId === customer.id);
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      controller: "Veluna — Porto Velho, RO",
+      legalBasis: "LGPD (Lei nº 13.709/2018) — Art. 18 (Acesso e Portabilidade)",
+      customer: {
+        id: customer.id,
+        displayName: customer.displayName,
+        whatsapp: customer.whatsapp,
+        marketingConsent: customer.marketingConsent,
+        marketingConsentAt: customer.marketingConsentAt || null,
+        operationalNotes: customer.operationalNotes,
+        addresses: customer.addresses,
+        createdAt: customer.createdAt,
+      },
+      orders: custOrders.map((o) => ({
+        orderNumber: o.orderNumber,
+        createdAt: o.createdAt,
+        status: o.status,
+        total: o.total,
+        paymentMethod: o.paymentMethod,
+        neighborhood: o.address.neighborhood,
+        items: o.items.map((i) => ({
+          productName: i.productName,
+          variationLabel: i.variationLabel || null,
+          quantity: i.quantity,
+          totalPrice: i.totalPrice,
+        })),
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `lgpd-dados-${customer.displayName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <AppShell
       title="Clientes"
@@ -283,20 +331,33 @@ export default function ClientesPage() {
                         {customer.displayName}
                       </h3>
                       <p className="text-xs text-[#5A665E]">
-                        {formatWhatsappDisplay(customer.whatsapp)}
+                        {customer.anonymizedAt
+                          ? `Anonimizado em ${formatDateTime(customer.anonymizedAt)}`
+                          : formatWhatsappDisplay(customer.whatsapp)}
                       </p>
                     </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        customer.marketingConsent
-                          ? "border border-[#B8DAC7] bg-[#E2F0E8] text-[#225C41]"
-                          : "border border-[#D8CEBC] bg-[#EFEAE0] text-[#5A665E]"
-                      }`}
-                    >
-                      {customer.marketingConsent
-                        ? "Marketing autorizado"
-                        : "Sem marketing"}
-                    </span>
+                    <div className="text-right">
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          customer.anonymizedAt
+                            ? "border border-[#D8CEBC] bg-[#EFEAE0] text-[#5A665E]"
+                            : customer.marketingConsent
+                              ? "border border-[#B8DAC7] bg-[#E2F0E8] text-[#225C41]"
+                              : "border border-[#D8CEBC] bg-[#EFEAE0] text-[#5A665E]"
+                        }`}
+                      >
+                        {customer.anonymizedAt
+                          ? "Anonimizado (LGPD)"
+                          : customer.marketingConsent
+                            ? "Marketing autorizado"
+                            : "Sem marketing"}
+                      </span>
+                      {!customer.anonymizedAt && customer.marketingConsentAt ? (
+                        <span className="mt-0.5 block text-[10px] text-[#5A665E]">
+                          Reg.: {formatDateTime(customer.marketingConsentAt)}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
 
                   {primaryAddr ? (
@@ -359,18 +420,20 @@ export default function ClientesPage() {
                   </div>
 
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <a
-                      href={buildWhatsappUrl(
-                        customer.whatsapp,
-                        `Olá ${customer.displayName}, aqui é da Veluna. Como podemos ajudar hoje?`
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#245A43] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#1C3A2F]"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      WhatsApp
-                    </a>
+                    {!customer.anonymizedAt ? (
+                      <a
+                        href={buildWhatsappUrl(
+                          customer.whatsapp,
+                          `Olá ${customer.displayName}, aqui é da Veluna. Como podemos ajudar hoje?`
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#245A43] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#1C3A2F]"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        WhatsApp
+                      </a>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => setHistoryCustomer(customer)}
@@ -379,14 +442,16 @@ export default function ClientesPage() {
                       <History className="h-3.5 w-3.5 text-[#B6935A]" />
                       Histórico
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(customer)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8CEBC] bg-[#FFFDF9] px-3 py-2 text-xs font-semibold text-[#1C3A2F] transition hover:bg-[#EFEAE0]"
-                    >
-                      <Edit3 className="h-3.5 w-3.5 text-[#B6935A]" />
-                      Editar
-                    </button>
+                    {!customer.anonymizedAt ? (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(customer)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8CEBC] bg-[#FFFDF9] px-3 py-2 text-xs font-semibold text-[#1C3A2F] transition hover:bg-[#EFEAE0]"
+                      >
+                        <Edit3 className="h-3.5 w-3.5 text-[#B6935A]" />
+                        Editar
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -615,6 +680,38 @@ export default function ClientesPage() {
       >
         {historyCustomer ? (
           <div className="space-y-4">
+            {isAdmin && !historyCustomer.anonymizedAt ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2DACB] bg-[#F7F4EE] p-3">
+                <div className="text-xs text-[#5A665E]">
+                  <strong className="text-[#1C3A2F]">Direitos do Titular (LGPD)</strong>
+                  {historyCustomer.marketingConsentAt ? (
+                    <span className="block text-[11px]">
+                      Consentimento registrado em{" "}
+                      {formatDateTime(historyCustomer.marketingConsentAt)}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => exportCustomerDataLgpd(historyCustomer)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8CEBC] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C3A2F] hover:bg-[#EFEAE0]"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#B6935A]" />
+                    Exportar JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAnonymize(historyCustomer)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5C2BC] bg-[#FBF2F0] px-2.5 py-1.5 text-xs font-semibold text-[#943E33] hover:bg-[#F6E6E3]"
+                  >
+                    <UserX className="h-3.5 w-3.5" />
+                    Anonimizar (LGPD)
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
             {historyOrders.length === 0 ? (
               <EmptyState
                 title="Sem pedidos registrados"
@@ -660,6 +757,47 @@ export default function ClientesPage() {
                 })}
               </div>
             )}
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* Modal Confirmação de Anonimização LGPD */}
+      <Modal
+        open={Boolean(confirmAnonymize)}
+        onClose={() => setConfirmAnonymize(null)}
+        title="Anonimizar dados do cliente (LGPD)"
+        subtitle="Ação irreversível conforme Art. 18 da LGPD."
+        maxWidthClass="max-w-md"
+      >
+        {confirmAnonymize ? (
+          <div className="space-y-4">
+            <p className="text-sm text-[#1F2A24]">
+              Tem certeza que deseja anonimizar os dados pessoais de{" "}
+              <strong>{confirmAnonymize.displayName}</strong>?
+            </p>
+            <div className="rounded-xl border border-[#E5C2BC] bg-[#FBF2F0] p-3 text-xs text-[#8F3A2F]">
+              Serão removidos permanentemente: <strong>nome/apelido, WhatsApp, endereços, ponto de referência e observações</strong>. Os valores e itens dos pedidos continuam preservados de forma anônima para controle financeiro e de estoque.
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmAnonymize(null)}
+                className="rounded-xl border border-[#D8CEBC] px-4 py-2 text-sm font-medium text-[#5A665E]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  anonymizeCustomer(confirmAnonymize.id);
+                  setConfirmAnonymize(null);
+                  setHistoryCustomer(null);
+                }}
+                className="rounded-xl bg-[#943E33] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7D3329]"
+              >
+                Confirmar anonimização
+              </button>
+            </div>
           </div>
         ) : null}
       </Modal>
